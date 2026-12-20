@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="#96691b">
+<g id="branch">
+<path d="M18 29Q2 25 7 10" fill="none" stroke="#96691b" stroke-width="1.3"/>
+<path d="M7 12Q6 6 12 3Q12 9 7 12M6 17Q1 15 2 9Q6 11 6 17M6 18Q6 12 12 11Q11 16 6 18M8 23Q2 22 1 17Q7 18 8 23M9 24Q6 19 11 16Q12 21 9 24M14 27Q8 30 4 25Q9 24 14 27M14 27Q10 24 13 20Q17 23 14 27"/>
+</g><use href="#branch" transform="translate(32) scale(-1 1)"/></svg>
