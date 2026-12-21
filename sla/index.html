@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stateless Language Agents · Scaling Long-Horizon Automated Research</title>
+<link rel="icon" href="mark.svg">
+<meta name="description" content="Explore SLA through interactive worker scaling experiments, token budgets and an Advisor–Worker walkthrough.">
+<link rel="stylesheet" href="walkthrough.css"><link rel="stylesheet" href="site.css"></head>
+<body>
+
+
+<nav class="top" aria-label="Sections"><div class="wrap">
+  <a class="brand" href="#intro"><img src="mark.svg" width="32" alt="">SLA</a>
+  <button id="menu" aria-expanded="false" aria-controls="sections">Menu ☰</button>
+  <div id="sections">
+    <a href="#scale">Playground</a><a href="#problem">Motivation</a>
+    <a href="#loop">Architecture</a><a href="#results">Results</a>
+    <a href="#contract">Developers</a><a href="#paper">Authors</a>
+    <a href="https://ace-agent.org/">ACE ↗</a>
+  </div>
+</div></nav>
+
+<main class="wrap">
+
+
+<section id="intro">
+<div class="hero"><div class="head">
+<p class="eyebrow"><i></i> Research project &nbsp; / &nbsp; arXiv 2026</p>
+<h1>Stateless<br><span class="accent">Language Agents</span></h1>
+<p class="subtitle">Scaling Long-Horizon Automated Research</p>
+<p class="lede">Each agent starts fresh. A shared harness keeps the code, scores and evidence from every trial, letting the search run for up to a billion tokens.</p>
+<div class="links">
+<a href="https://arxiv.org/abs/2610.07625"><svg viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h5"/></svg>Read paper ↗</a>
+<a href="https://github.com/Alex-q-z/stateless-language-agents"><svg viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg>Code ↗</a>
+<a href="#loop"><svg viewBox="0 0 24 24"><path d="M6 4l13 8-13 8z"/></svg>Architecture demo</a>
+</div>
+</div><img src="search.svg" width="540" height="390" alt="Schematic search tree. Each epoch branches into parallel trials. Blue traces the best candidate across five epochs."></div>
+<div class="metrics"><div><b>10/10</b>Task–agent pairs won<br>at full budget</div><div><b>6.6×</b>Faster kernel search<br>with 15 vs. 1 worker</div><div><b>&lt;0.6%</b>Of tokens used by the Advisor<br>on kernel and libexpat</div></div>
+</section>
+
+
+<section id="scale">
+<div class="head"><p class="eyebrow">Scaling playground</p>
+<h2>Speed and quality at a fixed token budget</h2>
+<p class="lede">Select a point or drag the slider to compare teams. The upper left shows faster runs with better solutions.</p></div>
+<div class="scaling-panel">
+<div class="controls">
+<label>Benchmark<select id="bench"><option>Anthropic kernel</option><option>Dart → Haskell</option><option>Git → Zig</option><option>libexpat → Assembly</option><option>Lua compiler</option></select></label>
+<label>Token budget<select id="horizon"><option>25%</option><option selected>100%</option></select></label>
+<label>Parallel workers<input type="range" min="0" max="3" value="3" step="1" id="workers"><span class="ticks"><span>1</span><span>3</span><span>7</span><span>15</span></span></label>
+</div>
+<div class="comparison">
+<div id="trade" role="group" aria-label="Elapsed time and quality by team size"></div>
+<div class="readout"><div id="summary"></div><div id="plot"></div></div>
+</div>
+<div id="insight" aria-live="polite"></div>
+</div><p class="source">Measured checkpoints · Codex · <a href="https://arxiv.org/html/2610.07625v1#S4.T6">Table 6 ↗</a></p>
+</section>
+<section id="problem">
+  <div class="head">
+    <p class="eyebrow">Problem</p>
+    <h2>More tokens do not always buy more progress</h2>
+    <p class="lede">In long runs, agents replay growing histories, repeat each other's work, or stop experimenting while tokens keep flowing. Short budgets and early-saturating benchmarks hide this.</p>
+  </div>
+  <div class="gap14">
+    <div class="card">
+      <h3>One CORAL run on a GPU kernel task, 1B tokens</h3>
+      <p class="fig-sub">Each agent resumes its own session after every restart, so it continues from the conversation in which it decided to stop.</p>
+      <div class="stall" role="img" aria-label="Bar of one billion tokens. The last improvement is at 231 million tokens. The remaining 769 million brought no further improvement."><i class="a"></i><i class="b"></i></div>
+      <div class="stall-lab">
+        <div><b>231M</b><span>last improvement</span></div>
+        <div><b>769M more tokens, no further improvement</b><span>In the final 1,500 sessions, 98% made no tool calls.</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Two places to keep research state</h3>
+      <p class="fig-sub">Drag to move through a run. <span class="tag">Schematic</span> Bar heights are illustrative, not measured.</p>
+      <div class="slider"><label for="inv">Invocation</label><input id="inv" type="range" min="1" max="12" value="7"><output id="invOut" for="inv">7</output></div>
+      <div class="two">
+        <div class="pane">
+          <h3>State in agent conversations</h3>
+          <p class="fig-sub">The agent resumes one long session. Each call re-reads what came before.</p>
+          <svg id="schemA" viewBox="0 0 440 200" role="img" aria-label="Schematic: context per call grows with every invocation until it hits the context window."></svg>
+        </div>
+        <div class="pane">
+          <h3>State in the harness (SLA)</h3>
+          <p class="fig-sub">Every call is a new session. The harness rebuilds a short context from stored state.</p>
+          <svg id="schemB" viewBox="0 0 440 200" role="img" aria-label="Schematic: context per call stays the same size while records in the harness state grow."></svg>
+        </div>
+      </div>
+      <div class="key">
+        <span><i style="background:var(--alt)"></i>replayed conversation history</span>
+        <span><i style="background:var(--sla)"></i>context rebuilt by the harness, and stored records</span>
+        <span><i style="background:var(--mute)"></i>new work in this call</span>
+      </div>
+      <p class="note" style="margin-top:12px">Measured in the paper: SwarmResearch's Shepherd keeps one long session. Its average call reads about 99K input tokens, against about 8K at the start of a fresh session (Anthropic kernel run).</p>
+    </div>
+  </div>
+</section>
+
+
+<section id="loop">
+  <div class="head">
+    <p class="eyebrow">Architecture · One epoch</p>
+    <h2>Stateful search, <span class="accent">stateless agents</span></h2>
+    <p class="lede">A stateless Advisor plans across all search directions. Parallel stateless Workers run the experiments. Select a component or play through one epoch. The example values come from a real libexpat run.</p>
+  </div>
+  <div class="loop">
+    <div class="dots" id="dots" role="group" aria-label="Steps"></div>
+    <div class="card">
+      <div class="scroll">
+      <svg id="dia" viewBox="0 0 960 486" role="group" aria-label="Diagram of the SLA loop: the harness-owned research state feeds a fresh Advisor context, the Advisor assigns experiments to three Workers, an evaluator scores each candidate, and the harness records the outcome.">
+        <g class="agent" data-n="advisor"><rect x="40" y="36" width="240" height="104" rx="8"/>
+          <text class="t1" x="58" y="66">Advisor</text>
+          <text class="t2" x="58" y="88">New session every epoch</text>
+          <text class="t2" x="58" y="106">Sees evidence across all directions</text>
+          <text class="t2" x="58" y="124">Diversify or concentrate</text></g>
+        <g class="agent" data-n="w1"><rect x="340" y="36" width="170" height="104" rx="8"/>
+          <text class="t1" x="356" y="66">Worker 1</text><text class="t2" x="356" y="88">New session every trial</text><text class="t2" x="356" y="106">Isolated workspace</text></g>
+        <g class="agent" data-n="w2"><rect x="530" y="36" width="170" height="104" rx="8"/>
+          <text class="t1" x="546" y="66">Worker 2</text><text class="t2" x="546" y="88">New session every trial</text><text class="t2" x="546" y="106">Isolated workspace</text></g>
+        <g class="agent" data-n="w3"><rect x="720" y="36" width="170" height="104" rx="8"/>
+          <text class="t1" x="736" y="66">Worker 3</text><text class="t2" x="736" y="88">New session every trial</text><text class="t2" x="736" y="106">Isolated workspace</text></g>
+        <g class="chip" data-c="1"><rect x="356" y="114" width="96" height="18" rx="9"/><text x="404" y="127" text-anchor="middle">Assignment 1</text></g>
+        <g class="chip" data-c="2"><rect x="546" y="114" width="96" height="18" rx="9"/><text x="594" y="127" text-anchor="middle">Assignment 2</text></g>
+        <g class="chip" data-c="3"><rect x="736" y="114" width="96" height="18" rx="9"/><text x="784" y="127" text-anchor="middle">Assignment 3</text></g>
+
+        <g class="box" data-n="eval"><rect x="340" y="200" width="550" height="56" rx="8"/>
+          <text class="t1" x="356" y="225">Evaluator</text>
+          <text class="t2" x="356" y="244">Runs outside Worker sandboxes · protected scoring code · correctness + score</text></g>
+
+        <g class="state" data-n="state"><rect x="40" y="320" width="850" height="146" rx="10"/>
+          <text class="t1" x="58" y="348">Harness-owned research state</text>
+          <text class="t2" x="290" y="348">persists across the whole run · checkpointed</text>
+          <g class="sub" data-n="gbest"><rect x="58" y="364" width="250" height="84" rx="6"/>
+            <text class="t1" x="74" y="392" style="font-size:14px">Global best</text><text class="t2" x="74" y="412">Code + score</text></g>
+          <g class="sub" data-n="local"><rect x="324" y="364" width="270" height="84" rx="6"/>
+            <text class="t1" x="340" y="392" style="font-size:14px">Local candidates</text><text class="t2" x="340" y="412">Code, direction + feedback, per Worker</text></g>
+          <g class="sub" data-n="record"><rect x="610" y="364" width="262" height="84" rx="6"/>
+            <text class="t1" x="626" y="392" style="font-size:14px">Outcome record</text><text class="t2" x="626" y="412">Scores + evidence status, every trial</text></g>
+        </g>
+
+        <g class="edge" data-e="a1"><path d="M160 320 V150"/><polygon points="160,141 154,153 166,153"/>
+          <text x="172" y="236">Rebuild context</text><text x="172" y="252">each epoch</text></g>
+        <g class="edge" data-e="a2"><path d="M280 76 H330"/><polygon points="339,76 327,70 327,82"/>
+          <text x="310" y="64" text-anchor="middle">Assign</text></g>
+        <g class="edge" data-e="a3"><path d="M425 140 V190 M615 140 V190 M805 140 V190"/>
+          <polygon points="425,199 419,187 431,187"/><polygon points="615,199 609,187 621,187"/><polygon points="805,199 799,187 811,187"/>
+          <text x="437" y="174">candidate</text></g>
+        <g class="edge" data-e="a4"><path d="M615 256 V310"/><polygon points="615,319 609,307 621,307"/>
+          <text x="628" y="292">Score + status: record, update</text></g>
+        <g class="edge" data-e="a5"><path d="M890 406 H928 V88 H900"/><polygon points="891,88 903,82 903,94"/>
+          <text x="920" y="296" text-anchor="end">Rebuild context</text><text x="920" y="312" text-anchor="end">each trial</text></g>
+      </svg>
+      </div>
+      <div class="compact-flow" aria-label="Architecture">
+<button data-n="advisor">Advisor</button><span>↓ Assign</span>
+<div><button data-n="w1">Worker 1</button><button data-n="w2">Worker 2</button><button data-n="w3">Worker 3</button></div>
+<span>↓ Candidates</span><button data-n="eval">Evaluator</button><span>↓ Scores</span>
+<button data-n="state">Harness · persistent state ↺</button></div>
+<div class="legend2">
+        <span><i style="border:1.5px dashed var(--axis)"></i>stateless agent: nothing carries over to its next call</span>
+        <span><i style="background:var(--wash);border:1.5px solid var(--sla)"></i>durable state, owned by the harness</span>
+      </div>
+      <div class="ctl">
+        <button id="prev" type="button">← Back</button>
+        <button id="next" type="button">Next →</button>
+        <button id="play" class="play" type="button">Play</button>
+
+      </div>
+    </div>
+    <div class="card step" id="step" aria-live="polite"></div>
+  </div>
+</section>
+
+
+<section id="infra">
+  <div class="head">
+    <p class="eyebrow">Where it runs</p>
+    <h2>End to end: where SLA evolves and where it evaluates</h2>
+    <p class="lede">Two tasks from the paper, traced through the current implementation. The search always runs on one host. The evaluator's location depends on the task.</p>
+  </div>
+  <div class="gap14">
+    <div class="card">
+      <div class="chips" id="infraChips" role="group" aria-label="Task" style="margin-top:0">
+        <button type="button" data-task="kernel" aria-pressed="true">Anthropic kernel</button>
+        <button type="button" data-task="fswe" aria-pressed="false">FrontierSWE · Git → Zig</button>
+      </div>
+      <div class="where">
+        <div><h4>Evolve</h4><p><b>On the host.</b> Each Worker is a local coding-agent CLI process in its own Landlock sandbox.</p></div>
+        <div><h4>Evaluate</h4><p id="whereEval"><b>On the host.</b> A sealed evaluator in a chroot. No Modal.</p></div>
+        <div><h4>Model calls</h4><p><b>Host to model provider.</b> The only network path a sandbox has, through an allow-list proxy.</p></div>
+      </div>
+      <div class="scroll">
+      <svg id="e2e" data-task="kernel" viewBox="0 0 960 510" role="img" aria-label="Deployment diagram. On one Linux host: the SLA harness, the research state on disk, the Advisor, three sandboxed Workers and the evaluator or evaluation client. Remote: the model provider and, for FrontierSWE, Modal.">
+        <rect class="zone" x="12" y="34" width="652" height="464" rx="12"/>
+        <text class="zt" x="28" y="58">One Linux host</text><text class="t2" x="134" y="58">everything in this box runs locally</text>
+        <rect class="zone" x="684" y="34" width="264" height="464" rx="12"/>
+        <text class="zt" x="700" y="58">Remote services</text>
+
+        <rect class="solid" x="40" y="74" width="380" height="86" rx="8"/>
+        <text class="t1" x="56" y="100">SLA harness (manager process)</text>
+        <text class="t2" x="56" y="120">Builds every context · counts tokens · enforces the budget</text>
+        <text class="t2" x="56" y="138">Starts and resets every Advisor and Worker session</text>
+        <rect class="st" x="440" y="74" width="204" height="86" rx="8"/>
+        <text class="t1" x="456" y="100">Research state on disk</text>
+        <text class="t2" x="456" y="120">Run directory: candidates,</text>
+        <text class="t2" x="456" y="138">patches, events, token usage</text>
+        <path class="ln" d="M420 117 H440"/>
+
+        <rect class="sand" x="40" y="200" width="170" height="130" rx="8"/>
+        <text class="t1" x="56" y="226">Advisor</text>
+        <text class="t2" x="56" y="246">codex or claude CLI</text>
+        <text class="t2" x="56" y="264">Read-only, no shell tool</text>
+        <text class="t2" x="56" y="282">New session per epoch</text>
+
+        <rect class="sand" x="230" y="200" width="414" height="130" rx="8"/>
+        <text class="t1" x="246" y="226">Workers ×3, in parallel</text>
+        <text class="t2" x="246" y="246">codex or claude CLI · one Landlock sandbox and workspace each</text>
+        <g data-for="kernel">
+          <text class="t2" x="246" y="272"><tspan class="tm">Edit</tspan>  perf_takehome.py</text>
+          <text class="t2" x="246" y="291"><tspan class="tm">Read</tspan>  problem.py, Readme.md</text>
+          <text class="t2" x="246" y="310"><tspan class="tm">Run</tspan>   the public simulator, locally</text>
+        </g>
+        <g data-for="fswe">
+          <text class="t2" x="246" y="272"><tspan class="tm">Edit</tspan>  candidate.bundle (starts empty)</text>
+          <text class="t2" x="246" y="291"><tspan class="tm">Read</tspan>  public task text, starter scaffold, Git 2.47.0 source</text>
+          <text class="t2" x="246" y="310"><tspan class="tm">Run</tspan>   public zig build check (Zig 0.14.0), own diff checks</text>
+        </g>
+        <g class="pill p-ev"><rect x="560" y="210" width="72" height="20" rx="10"/><text x="596" y="224" text-anchor="middle">EVOLVE</text></g>
+
+        <rect class="solid" x="700" y="200" width="232" height="130" rx="8"/>
+        <text class="t1" x="716" y="226">Model provider</text>
+        <text class="t2" x="716" y="246">GPT-5.5 or Claude Opus 4.8</text>
+        <text class="t2" x="716" y="264">Reached with the CLI's own login</text>
+        <text class="t2" x="716" y="282">Calls come from the Advisor</text>
+        <text class="t2" x="716" y="300">and from every Worker</text>
+        <path class="ln" d="M654 265 H690"/><polygon class="hd" points="699,265 688,259 688,271"/><polygon class="hd" points="645,265 656,259 656,271"/>
+
+        <rect class="solid" x="40" y="366" width="604" height="120" rx="8"/>
+        <g data-for="kernel">
+          <text class="t1" x="56" y="392">Sealed evaluator, on this host</text>
+          <text class="t2" x="56" y="412">Run by the manager after every trial. Needs a root manager.</text>
+          <text class="t2" x="56" y="430">The candidate is read as text. Only its KernelBuilder class runs, in a chroot, unprivileged.</text>
+          <text class="t2" x="56" y="448">The instruction stream is checked and simulated on 12 cases (8 fixed, 4 fresh).</text>
+          <text class="tm" x="56" y="470">→ metric_cycles: N</text>
+          <g class="pill p-jd"><rect x="548" y="376" width="84" height="20" rx="10"/><text x="590" y="390" text-anchor="middle">EVALUATE</text></g>
+        </g>
+        <g data-for="fswe">
+          <text class="t1" x="56" y="392">Evaluation client, on this host</text>
+          <text class="t2" x="56" y="412">Run by the manager after every trial. Kept outside the Worker workspaces.</text>
+          <text class="t2" x="56" y="430">evaluate.py sends candidate.bundle to a deployed Modal function and waits.</text>
+          <text class="t2" x="56" y="448">It prints the reward and the passed and failed test counts.</text>
+          <text class="tm" x="56" y="470">→ frontier_reward: x</text>
+        </g>
+
+        <g data-for="kernel">
+          <rect class="ghost" x="700" y="366" width="232" height="120" rx="8"/>
+          <text class="t2" x="816" y="422" text-anchor="middle">No remote evaluation</text>
+          <text class="t2" x="816" y="440" text-anchor="middle">for this task</text>
+        </g>
+        <g data-for="fswe">
+          <rect class="solid" x="700" y="366" width="232" height="120" rx="8"/>
+          <text class="t1" x="716" y="392">Modal</text>
+          <text class="t2" x="716" y="412">Pinned task image · 4 CPU · 16 GB</text>
+          <text class="t2" x="716" y="430">Apply bundle → zig build</text>
+          <text class="t2" x="716" y="448">→ hidden Git test suite → reward</text>
+          <text class="t2" x="716" y="470">Hidden tests exist only here</text>
+          <g class="pill p-jd"><rect x="836" y="376" width="84" height="20" rx="10"/><text x="878" y="390" text-anchor="middle">EVALUATE</text></g>
+          <path class="ln" d="M654 426 H690"/><polygon class="hd" points="699,426 688,420 688,432"/><polygon class="hd" points="645,426 656,420 656,432"/>
+        </g>
+
+        <path class="ln" d="M125 169 V191"/><polygon class="hd" points="125,199 119,188 131,188"/><polygon class="hd" points="125,161 119,172 131,172"/>
+        <text class="el" x="137" y="185">① context ↓ · assignments ↑</text>
+        <path class="ln" d="M370 169 V191"/><polygon class="hd" points="370,199 364,188 376,188"/><polygon class="hd" points="370,161 364,172 376,172"/>
+        <text class="el" x="382" y="185">② context + files ↓ · candidate ↑</text>
+        <path class="ln" d="M32 117 H26 V426 H32"/><polygon class="hd" points="40,426 29,420 29,432"/><polygon class="hd" points="40,117 29,111 29,123"/>
+        <text class="el" x="48" y="353">③ candidate ↓ · score ↑   The manager moves both. Workers never reach the evaluator.</text>
+      </svg>
+      </div>
+      <div class="legend2">
+        <span><i style="border:1.5px dashed var(--axis)"></i>agent process, treated as untrusted</span>
+        <span><i style="border:1.5px solid var(--axis)"></i>trusted code</span>
+        <span><i style="background:var(--wash);border:1.5px solid var(--sla)"></i>durable state</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>The two tasks side by side</h3>
+      <div class="scroll">
+      <table class="cmp" id="cmp" data-task="kernel">
+        <thead><tr><th></th><th>Anthropic kernel</th><th>FrontierSWE · Git → Zig</th></tr></thead>
+        <tbody>
+          <tr><th>Candidate</th><td>One file, <code>perf_takehome.py</code></td><td><code>candidate.bundle</code>, a text bundle of the Zig project's files</td></tr>
+          <tr><th>Seed</th><td>Official starter, 147,734 cycles</td><td>Empty bundle</td></tr>
+          <tr><th>Worker can read</th><td><code>problem.py</code>, <code>Readme.md</code></td><td>Public task text, starter scaffold, Git 2.47.0 source. No tests.</td></tr>
+          <tr><th>Worker can run</th><td>The public simulator</td><td>A public build check with a pinned Zig 0.14.0, and its own differential checks</td></tr>
+          <tr><th>Scored where</th><td>On the host, by the sealed evaluator</td><td>On Modal, in the pinned task image</td></tr>
+          <tr><th>Scored how</th><td>Builder runs in a chroot as an unprivileged user. Output is simulated against the frozen problem on 12 cases.</td><td>Bundle applied to the scaffold, <code>zig build</code>, then the hidden Git 2.47.0 test suite</td></tr>
+          <tr><th>Score line</th><td><code>metric_cycles: N</code>, lower is better</td><td><code>frontier_reward: x</code>, higher is better, plus passed and failed counts</td></tr>
+          <tr><th>Host needs</th><td>Root manager and a separate non-root worker account</td><td>Ordinary user with Landlock, Bubblewrap and user namespaces. A Modal account.</td></tr>
+          <tr><th>Budget</th><td>1B tokens</td><td>700M tokens</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<section id="results">
+  <div class="head">
+    <p class="eyebrow">Results</p>
+    <h2>What long horizons show</h2>
+    <p class="lede">SLA is compared with EvoX, CORAL and SwarmResearch on software engineering, kernel optimization and algorithm design, at budgets up to one billion tokens. All methods share the same coding agent, model, seed solution and protected evaluator.</p>
+  </div>
+  <div class="gap14">
+    <div class="card">
+      <h3>When would you stop the experiment?</h3>
+<label class="seek">Evaluation checkpoint <output id="budget"></output><input type="range" id="stopAt" min="0" max="1" value="0"></label>
+<div id="ranks" aria-live="polite"></div>
+      <p class="fig-sub">FrontierSWE with Codex. SLA's score minus the strongest baseline's score, in points.</p>
+      <div class="lg">
+        <span><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--sla)" stroke-width="2.25"/></svg>at 175M tokens (25% of budget)</span>
+        <span><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="var(--sla)"/></svg>at 700M tokens (full budget)</span>
+      </div>
+      <div class="scroll"><svg id="rev" class="chart minw" viewBox="0 0 720 250" role="img" aria-label="On all four FrontierSWE tasks SLA trails the strongest baseline at 175M tokens and leads at 700M."></svg></div>
+      <p class="note">An evaluation that stopped at 175M tokens would rank SLA behind on all four tasks.</p>
+    </div>
+    <div class="card">
+      <h3>Tokens needed to match the strongest baseline's final result</h3>
+      <p class="fig-sub">Shown as a share of each task's token budget. Further left is better. The baseline dot is the first baseline to reach its own final score.</p>
+      <div class="lg">
+        <span><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="var(--sla)"/></svg>SLA</span>
+        <span><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="var(--mute)"/></svg>strongest baseline</span>
+      </div>
+      <div class="scroll"><svg id="match" class="chart minw" viewBox="0 0 760 464" role="img" aria-label="Tokens to match the strongest baseline for ten task configurations. SLA needs fewer tokens in nine of ten."></svg></div>
+      <p class="note">The one exception is SOL-ExecBench #1: EvoX reaches the target sooner, and SLA ends with the higher score (0.763 against 0.710).</p>
+    </div>
+    <div class="card">
+      <h3>All main results, task by task</h3>
+      <p class="fig-sub">Best-so-far at 25% and at 100% of the token budget, for each method.</p>
+      <div class="chips" id="taskChips" role="group" aria-label="Task"></div>
+      <div class="lg">
+        <span><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--ink2)" stroke-width="2.25"/></svg>25% of budget</span>
+        <span><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="var(--ink2)"/></svg>100% of budget</span>
+        <span id="dirNote"></span>
+      </div>
+      <div class="scroll"><svg id="exp" class="chart minw" viewBox="0 0 760 232" role="img" aria-label="Per-method results for the selected task."></svg></div>
+      <p class="note" id="expNote"></p>
+    </div>
+    <p class="note">Most configurations use one run per method. Anthropic kernel with Codex and the checkpoint ablations use three runs.</p>
+  </div>
+</section>
+
+
+<section id="choices">
+  <div class="head">
+    <p class="eyebrow">Design choices</p>
+    <h2>Which parts matter, and what they cost</h2>
+    <p class="lede">Because the harness owns the state, a run can be checkpointed and resumed in several variants from the same research state. That makes controlled ablations possible.</p>
+  </div>
+  <div class="gap14">
+    <div class="card">
+      <h3>Remove one part, resume from the same checkpoint</h3>
+      <p class="fig-sub">Share of full SLA's progress that is lost over 100M more tokens. Mean of three runs. Every variant keeps all agents stateless.</p>
+      <div class="scroll"><div class="abl" style="margin-top:16px">
+        <div></div>
+        <div class="h"><b>Anthropic kernel</b>100M → 200M</div>
+        <div class="h"><b>Anthropic kernel</b>200M → 300M</div>
+        <div class="h"><b>libexpat</b>70M → 170M</div>
+        <div class="h"><b>libexpat</b>140M → 240M</div>
+
+        <div class="r ref">Full SLA progress</div>
+        <div class="ref">−25.7 cycles</div><div class="ref">−27.0 cycles</div><div class="ref">+2.66 points</div><div class="ref">+2.44 points</div>
+
+        <div class="r">Without Advisor context reconstruction</div>
+        <div class="meter"><i><u style="width:23.3%"></u></i><span>23.3%</span></div>
+        <div class="meter"><i><u style="width:69.3%"></u></i><span>69.3%</span></div>
+        <div class="meter"><i><u style="width:72.2%"></u></i><span>72.2%</span></div>
+        <div class="meter"><i><u style="width:43.4%"></u></i><span>43.4%</span></div>
+
+        <div class="r">Without Worker context isolation</div>
+        <div class="meter"><i><u style="width:42.8%"></u></i><span>42.8%</span></div>
+        <div class="meter"><i><u style="width:17.4%"></u></i><span>17.4%</span></div>
+        <div class="meter"><i><u style="width:74.8%"></u></i><span>74.8%</span></div>
+        <div class="meter"><i><u style="width:14.8%"></u></i><span>14.8%</span></div>
+
+        <div class="r">Without Advisor assignments</div>
+        <div class="meter"><i><u style="width:10.5%"></u></i><span>10.5%</span></div>
+        <div class="meter"><i><u style="width:45.6%"></u></i><span>45.6%</span></div>
+        <div class="meter"><i><u style="width:84.2%"></u></i><span>84.2%</span></div>
+        <div class="meter"><i><u style="width:52.5%"></u></i><span>52.5%</span></div>
+      </div></div>
+      <p class="callout"><b>The cost compounds.</b> Over a full 1B-token kernel run, SLA without Worker isolation ends at 1336 cycles, against 1112.0 for full SLA. That is 224 cycles worse. Over the 100M-token continuations above, the same change costs 5 to 11 cycles.</p>
+    </div>
+    <div class="duo">
+      <div class="card">
+        <h3>Coordination is cheap</h3>
+        <p class="fig-sub">Coordinator share of all tokens at the full budget, and of model cost.</p>
+        <div class="cost">
+          <div><h4>Anthropic kernel, 1B tokens</h4>
+            <div class="bar g"><span>SwarmResearch Shepherd</span><i><u style="width:69.9%"></u></i><span><b>8.39%</b> · 6.14% of cost</span></div>
+            <div class="bar s"><span>SLA Advisor</span><i><u style="width:2%"></u></i><span><b>0.24%</b> · 1.20% of cost</span></div>
+          </div>
+          <div><h4>FrontierSWE libexpat, 700M tokens</h4>
+            <div class="bar g"><span>SwarmResearch Shepherd</span><i><u style="width:89.2%"></u></i><span><b>10.70%</b> · 7.35% of cost</span></div>
+            <div class="bar s"><span>SLA Advisor</span><i><u style="width:4.25%"></u></i><span><b>0.51%</b> · 2.29% of cost</span></div>
+          </div>
+        </div>
+        <p class="note" style="margin-top:10px">Bars show token share on a 0 to 12% scale.</p>
+      </div>
+      <div class="card">
+        <h3>More Workers: shorter runs, similar final quality</h3>
+        <p class="fig-sub">Anthropic kernel, 1B tokens, Codex. Lower cycles are better.</p>
+        <table class="sc">
+          <thead><tr><th>Workers</th><th>Cycles at 250M</th><th>Cycles at 1B</th><th>Hours to 1B</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>1151</td><td>1109</td><td><span class="hb" style="width:80px"></span>98.1</td></tr>
+            <tr class="def"><td>3 (default)</td><td>1149</td><td>1112</td><td><span class="hb" style="width:32px"></span>39.0</td></tr>
+            <tr><td>7</td><td>1488</td><td>1113</td><td><span class="hb" style="width:15px"></span>18.3</td></tr>
+            <tr><td>15</td><td>1325</td><td>1107</td><td><span class="hb" style="width:12px"></span>14.8</td></tr>
+          </tbody>
+        </table>
+        <p class="note" style="margin-top:10px">Wide pools trail badly at 25% of the budget and catch up by the end. On FrontierSWE the best width depends on the task.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<section id="contract">
+  <div class="head">
+    <p class="eyebrow">Adding a task</p>
+    <h2>From SLA's task adapter to a Pumpkin task</h2>
+    <p class="lede">Today a task plugs into SLA through a small config: files to edit, public files to read, and a protected command that returns one score. FrontierCS 2 tasks are Pumpkin workflows. The table lines the two up.</p>
+  </div>
+    <div class="card" style="margin-bottom:14px">
+      <h3>SLA today against a FrontierCS 2 task on Pumpkin</h3>
+      <p class="fig-sub">Read from the public FrontierCS-2 and Pumpkin repositories on December 3, 2026. The last column lists open questions, not decisions.</p>
+      <div class="scroll">
+      <table class="cmp map" style="min-width:820px;margin-top:10px">
+        <thead><tr><th></th><th>SLA today</th><th>FrontierCS 2 on Pumpkin</th><th>To settle</th></tr></thead>
+        <tbody>
+          <tr><th>Task declaration</th><td><code>config.toml</code> and two role prompts</td><td><code>task.star</code> calling <code>fcs_task</code>, with images, judge and datasets</td><td>An importer from <code>task.star</code>, or a new adapter type</td></tr>
+          <tr><th>Where agents run</th><td>CLI processes on one host. One Landlock sandbox per Worker.</td><td>One agent role: a harness in its own sandbox, placed on Docker, EC2 or Modal</td><td>Does SLA run inside the agent sandbox as a harness, or outside it, driving Pumpkin?</td></tr>
+          <tr><th>Candidate</th><td>The task's editable files</td><td>A tar holding <code>payload/solution.patch</code> against the task repo, under a patch policy</td><td>Workers edit a repo copy. The harness turns the diff into the submission.</td></tr>
+          <tr><th>Feedback</th><td>The evaluator runs after every trial, with no cap</td><td>The <code>train</code> grant: 3 to 100 calls per released task, and a cap on total judge time</td><td>SLA runs hundreds of trials. Which trials get a train call, and what do the rest use?</td></tr>
+          <tr><th>Final score</th><td>Best-so-far on the same evaluator</td><td>The final judge scores the last saved submission once, on held-out workloads</td><td>Save the global best with the <code>final</code> grant. This maps directly.</td></tr>
+          <tr><th>Budget</th><td>Cumulative tokens, up to 1B per run</td><td>A work deadline, 5 hours by default, and a dollar budget per model route</td><td>Which axis for long runs? <code>deadline_seconds</code> is a run argument.</td></tr>
+          <tr><th>Model access</th><td>The CLI's own login, through an allow-list proxy on the host</td><td>A model route through Pumpkin. No sandbox holds a provider key.</td><td>Point the CLIs at the route. Read tokens by role from Pumpkin's record?</td></tr>
+          <tr><th>Metrics</th><td>One scalar parsed by regex, plus optional diagnostics</td><td>A score plus the task's declared visible metrics</td><td>Feed visible metrics into the Advisor's evidence summary</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  <div class="contract">
+    <div class="card">
+      <h3>The task adapter today</h3>
+      <p class="fig-sub">Shortened from the Git → Zig task config in the SLA harness.</p>
+<pre><span class="k">[application]</span>
+kind      = "frontier-swe/git-to-zig"
+workspace = "workspace"
+<span class="c"># Workers may change only these files</span>
+editable_files = ["candidate.bundle"]
+<span class="c"># public task files, read-only</span>
+readable_files = ["candidate.bundle"]
+<span class="c"># protected evaluator, run by the harness</span>
+evaluation_command = ["uv", "run", …, "evaluate.py",
+                      "candidate.bundle", "results.json"]
+<span class="c"># one scalar, parsed from evaluator output</span>
+metric_pattern = '^frontier_reward:\s*([0-9]+…)'
+direction      = "maximize"   <span class="c"># or "minimize"</span>
+evaluation_timeout_seconds = 87000
+
+<span class="c"># task-specific role prompts</span>
+<span class="k">[advisor]</span>
+prompt_file = "prompts/advisor.md"
+<span class="k">[worker]</span>
+prompt_file = "prompts/worker.md"</pre>
+<pre><span class="c"># 3 Workers, 3 trials per epoch, 700M-token cap</span>
+python -m aes.frontier_swe_codex_evolve \
+  --config benchmarks/frontier-swe/git-to-zig/config.toml \
+  --workers 3 --steps 3 --blank-editables \
+  --max-total-tokens 700000000</pre>
+    </div>
+    <div class="gap14">
+      <div class="card">
+        <h3>What a run gives back</h3>
+        <ul class="ticks">
+          <li><b>Best-so-far against cumulative tokens</b>, readable at any budget, not only at the end.</li>
+          <li><b>Tokens by role</b> (Advisor, Workers), split into cached input, uncached input and output.</li>
+          <li><b>Every trial in an event log</b>: assignment, patch, candidate files, evaluator output, evidence status.</li>
+          <li><b>Checkpoints of the full research state</b>. Resume a run, or branch several variants from the same state.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>What makes a task a good fit</h3>
+        <ul class="ticks">
+          <li><b>Headroom at 100M to 1B tokens.</b> On 26-circle packing, four methods finish within 2.3×10⁻¹⁰ of each other by 5M tokens.</li>
+          <li><b>An executable evaluator</b> that returns one score. Correctness or test-suite diagnostics, when present, flow into the Advisor's evidence summary.</li>
+          <li><b>Scoring code that agents cannot read or change.</b> The harness evaluates outside Worker sandboxes, locally or in remote containers.</li>
+        </ul>
+        <ul class="ticks open">
+          <li><b>Not tested yet:</b> goals that are vague or slow to evaluate.</li>
+        </ul>
+        <p class="note" style="margin-top:12px">Already in the paper: FrontierCS Structured-LWE at 200M tokens. <button class="linkbtn" id="showLwe" type="button">Show those results</button></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="paper"><h2>Paper &amp; authors</h2>
+<p class="subtitle"><a href="https://arxiv.org/abs/2610.07625">Stateless Language Agents: Scaling Long-Horizon Automated Research ↗</a></p>
+<p class="lede">Qizheng Zhang*, Changxiu Ji*, Isaac Sun*, Yuetai Li, Shubhangi Upasani, Sherry Ruan, Boyuan Ma, Fenglu Hong, Vamsidhar Kamanuru, Yoonho Lee, Yuzhen Mao, Genghan Zhang, Rulin Shao, Qiuyang Mang, Andy Dimnaku, Changran Hu, Radha Poovendran, Kunle Olukotun</p><p class="note">* Equal contribution</p></section>
+<footer>
+  Numbers come from the arXiv preprint, <a href="https://arxiv.org/abs/2610.07625">arXiv:2610.07625</a> (Tables 1 to 6, Figure 2, Appendix B and D.3). Context fields, evidence statuses, the task config and the deployment diagram come from the SLA harness code. The FrontierCS 2 column comes from the public <a href="https://github.com/FrontierCS/FrontierCS-2">FrontierCS-2</a> and <a href="https://github.com/FrontierCS/Pumpkin">Pumpkin</a> repositories. The state diagram in the Problem section is a schematic.
+</footer>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script src="playground.js"></script><script src="walkthrough.js"></script></body></html>

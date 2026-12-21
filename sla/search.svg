@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 390" fill="none">
+<defs>
+<pattern id="grid" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="1" fill="#bdd7f7"/></pattern>
+<radialGradient id="fade"><stop offset=".5" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+<mask id="m"><ellipse cx="270" cy="192" rx="350" ry="225" fill="url(#fade)"/></mask>
+<g id="fan" stroke="#8dbbf4" stroke-width="1.6">
+<path d="M0 0C48 0 44-42 90-42M0 0H90M0 0C48 0 44 42 90 42"/>
+<g fill="#d7ebff"><circle cx="90" cy="-42" r="5"/><circle cx="90" r="5"/><circle cx="90" cy="42" r="5"/></g></g>
+<g id="node"><circle r="15" fill="#c7e2ff" opacity=".8"/><circle r="8" fill="#155edc" stroke="white" stroke-width="2.5"/></g>
+</defs>
+<rect width="540" height="390" fill="url(#grid)" mask="url(#m)"/>
+<path d="M130 56V339M220 56V339M310 56V339M400 56V339M490 56V339" stroke="#accaef" stroke-dasharray="4 6"/>
+<g opacity=".65">
+<use href="#fan" x="130" y="272"/>
+<use href="#fan" x="220" y="272"/>
+<use href="#fan" x="310" y="272"/>
+<use href="#fan" x="400" y="230"/>
+<use href="#fan" x="400" y="146"/>
+<use href="#fan" x="310" y="188"/>
+<use href="#fan" x="310" y="104"/>
+</g>
+<use href="#fan" x="40" y="230"/>
+<use href="#fan" x="130" y="188"/>
+<use href="#fan" x="220" y="146"/>
+<use href="#fan" x="310" y="146"/>
+<use href="#fan" x="400" y="104"/>
+<path d="M40 230C88 230 84 188 130 188S174 146 220 146H310C358 146 354 104 400 104S444 62 490 62" stroke="#155edc" stroke-width="3.5"/>
+<use href="#node" x="40" y="230"/><use href="#node" x="130" y="188"/><use href="#node" x="220" y="146"/><use href="#node" x="310" y="146"/><use href="#node" x="400" y="104"/><use href="#node" x="490" y="62"/>
+<circle cx="490" cy="62" r="22" stroke="#358bff" stroke-dasharray="3 4"/>
+<g font-family="Menlo,monospace" font-size="12" fill="#51739c" text-anchor="middle">
+<text x="53" y="361">EPOCH</text><text x="130" y="361">01</text><text x="220" y="361">02</text><text x="310" y="361">03</text><text x="400" y="361">04</text><text x="490" y="361">05</text>
+<text x="418" y="30" fill="#145bc8">Best candidate</text></g></svg>
